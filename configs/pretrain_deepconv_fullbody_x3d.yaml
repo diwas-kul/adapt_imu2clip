@@ -1,0 +1,128 @@
+# configs/pretrain_deepconv_fullbody_x3d.yaml
+# IMU2CLIP pretraining: DeepConvLSTM (full body acc+gyro) <-> X3D-XS
+
+experiment_name: "imu2clip_deepconv_fullbody_x3d"
+
+# Dataset configuration
+dataset:
+  root_path: "/home/diwas/AidWearDataset"
+  data_pairs_folder: "data_pairs"
+  label_mapping_file: "label_mapping.json"
+  
+  # Default settings
+  default_window_size: 2.0
+  
+  # Modality configurations
+  modalities:
+    raw_imu:
+      sampling_rate: 60
+      column_patterns:
+        - "*acc_*"   # All accelerometer channels
+        - "*gyro_*"  # All gyroscope channels
+      # This gives us 102 channels (17 body parts × 3 axes × 2 sensors)
+    
+    video:  # Using video modality for X3D
+      frame_rate: 30
+      clip_duration: 2.0
+  
+  # Data splits
+  train_subjects: ["subject_0", "subject_1", "subject_3", "subject_4", "subject_5"]
+  val_subjects: ["subject_7"]
+
+# Model configurations
+models:
+  imu_encoder:
+    name: "DeepConvLSTM"
+    params:
+      channels: 102  # 17 body parts × 3 axes × 2 sensors
+      window_size: 120  # 2 seconds × 60 Hz
+      conv_kernels: 64
+      conv_kernel_size: 21
+      lstm_units: 1024
+      lstm_layers: 1
+      dropout: 0.5
+      feature_dim: 256  # Joint embedding dimension
+  
+  visual_encoder:
+    name: "X3D_Video"
+    params:
+      pretrained: true
+      model_size: "xs"
+      freeze_backbone: false
+      feature_dim: 256  # Joint embedding dimension
+
+# Training configuration
+training:
+  batch_size: 32
+  num_workers: 8
+  max_epochs: 50
+  sample_multiplier: 10
+  video_model_frame_size: 16  # Frames to sample for X3D
+  
+  # Contrastive learning settings
+  temperature: 0.1
+  learn_temperature: true
+  symmetric_loss: true
+  freeze_visual: false  # Don't freeze visual encoder
+  
+  # Optimizer settings (following IMU2CLIP paper)
+  learning_rate: 0.01
+  weight_decay: 0.1
+  
+  # Checkpointing
+  save_dir: "./checkpoints"
+  save_top_k: 3
+  monitor: "val_loss"
+  mode: "min"
+
+# Data augmentation
+transforms:
+  train:
+    raw_imu:
+      - name: "AddGaussianNoise"
+        params:
+          mean: 0.0
+          std: 0.01
+          probability: 0.5
+    
+    video:
+      - name: "DivideBy255"
+        params: {}
+      - name: "NormalizeVideo"
+        params:
+          mean: [0.45, 0.45, 0.45]
+          std: [0.225, 0.225, 0.225]
+      - name: "ShortSideScale"
+        params:
+          size: 182
+      - name: "RandomResizedCropVideo"
+        params:
+          size: [182, 182]
+          scale: [0.8, 1.0]
+      - name: "RandomHorizontalFlipVideo"
+        params:
+          p: 0.5
+  
+  val:
+    raw_imu: []
+    
+    video:
+      - name: "DivideBy255"
+        params: {}
+      - name: "NormalizeVideo"
+        params:
+          mean: [0.45, 0.45, 0.45]
+          std: [0.225, 0.225, 0.225]
+      - name: "ShortSideScale"
+        params:
+          size: 182
+      - name: "CenterCropVideo"
+        params:
+          crop_size: [182, 182]
+
+# Logging
+logging:
+  project: "imu2clip_aidwear"
+  name: "deepconv_fullbody_x3d"
+  save_dir: "./logs"
+  log_every_n_steps: 50
