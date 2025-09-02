@@ -1,0 +1,121 @@
+# configs/pretrain_deepconv_fullbody_clip_image.yaml
+# IMU2CLIP pretraining: DeepConvLSTM (full body) <-> CLIP ViT-B/32 (frozen)
+# This implements the original paper's approach
+
+experiment_name: "imu2clip_deepconv_fullbody_clip_frozen"
+
+# Dataset configuration
+dataset:
+  root_path: "/home/diwas/AidWearDataset"
+  data_pairs_folder: "data_pairs"
+  label_mapping_file: "label_mapping.json"
+  
+  default_window_size: 2.0
+  
+  modalities:
+    raw_imu:
+      sampling_rate: 60
+      column_patterns:
+        - "*acc_*"   # All accelerometer channels
+        - "*gyro_*"  # All gyroscope channels
+    
+    image:  # CLIP processes individual frames
+      frame_rate: 30
+  
+  train_subjects: ["subject_0", "subject_1", "subject_4", "subject_5"]
+  val_subjects: ["subject_3", "subject_7"]
+
+# Model configurations
+models:
+  imu_encoder:
+    name: "DeepConvLSTM"
+    params:
+      channels: 102  # 17 body parts × 3 axes × 2 sensors
+      window_size: 120
+      conv_kernels: 64
+      conv_kernel_size: 21
+      lstm_units: 1024
+      lstm_layers: 1
+      dropout: 0.5
+      feature_dim: 512  # CLIP's embedding dimension
+  
+  visual_encoder:
+    name: "CLIPVisualEncoder"
+    params:
+      clip_model_name: "ViT-B/32"  # As in the paper
+      feature_dim: 512
+      freeze: true  # Frozen CLIP as in paper
+
+# Training configuration
+training:
+  batch_size: 64  # As per IMU2CLIP paper
+  num_workers: 8
+  max_epochs: 50
+  sample_multiplier: 10
+  
+  # Contrastive learning settings
+  temperature: 0.1  # Try 0.1 instead of CLIP's 0.07
+  learn_temperature: true  # Let it learn the temperature
+  symmetric_loss: true
+  freeze_visual: true  # Keep CLIP frozen initially
+  
+  # Optimizer settings - using what worked better
+  learning_rate: 0.00005  # Much lower for frozen CLIP
+  weight_decay: 0.00025
+  use_adagrad: false  # Use AdamW instead
+  
+  # Checkpointing
+  save_dir: "./checkpoints"
+  save_top_k: 3
+  monitor: "val_loss"
+  mode: "min"
+
+# Data augmentation
+transforms:
+  train:
+    raw_imu:
+      - name: "Scale"
+        params:
+          factor_range: [0.9, 1.1]
+          probability: 0.5
+      - name: "AddGaussianNoise"
+        params:
+          mean: 0.0
+          std: 0.01
+          probability: 0.5
+    
+    image:
+      # CLIP expects specific preprocessing
+      # These should match CLIP's preprocessing
+      - name: "ResizeImage"
+        params:
+          size: 224
+      - name: "CenterCropImage"
+        params:
+          size: 224
+      - name: "NormalizeImage"
+        params:
+          mean: [0.48145466, 0.4578275, 0.40821073]  # CLIP normalization
+          std: [0.26862954, 0.26130258, 0.27577711]
+  
+  val:
+    raw_imu: []
+    
+    image:
+      - name: "ResizeImage"
+        params:
+          size: 224
+      - name: "CenterCropImage"
+        params:
+          size: 224
+      - name: "NormalizeImage"
+        params:
+          mean: [0.48145466, 0.4578275, 0.40821073]
+          std: [0.26862954, 0.26130258, 0.27577711]
+
+# Logging
+logging:
+  project: "imu2clip_aidwear"
+  name: "deepconv_fullbody_clip"
+  save_dir: "./logs"
+  log_every_n_steps: 50

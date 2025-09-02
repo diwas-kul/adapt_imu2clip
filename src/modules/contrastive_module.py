@@ -207,34 +207,38 @@ class IMU2CLIPModule(pl.LightningModule):
     
     def configure_optimizers(self):
         """Configure optimizer and scheduler."""
-        # Use Adagrad as in the paper
-        # optimizer = torch.optim.Adagrad(
-        #     self.parameters(),
-        #     lr=self.learning_rate,
-        #     eps=1e-8,
-        #     weight_decay=self.weight_decay
-        # )
+        # Check if we should use Adagrad (as in the paper)
+        use_adagrad = getattr(self, 'use_adagrad', False)
         
-        # # Learning rate scheduler
-        # scheduler = torch.optim.lr_scheduler.StepLR(
-        #     optimizer,
-        #     step_size=10,
-        #     gamma=0.1
-        # )
-
-
-        optimizer = torch.optim.AdamW(
-            self.parameters(),
-            lr=5e-5,  # or 5e-4
-            weight_decay=0.00025
-        )
-        
-        # Learning rate scheduler
-        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
-            optimizer,
-            T_max=50,
-            eta_min=1e-6
-        )
+        if use_adagrad:
+            # Use Adagrad as in the paper
+            optimizer = torch.optim.Adagrad(
+                self.parameters(),
+                lr=self.learning_rate,
+                eps=1e-8,
+                weight_decay=self.weight_decay
+            )
+            
+            # Learning rate scheduler for Adagrad
+            scheduler = torch.optim.lr_scheduler.StepLR(
+                optimizer,
+                step_size=10,
+                gamma=0.1
+            )
+        else:
+            # Use AdamW (better for most cases)
+            optimizer = torch.optim.AdamW(
+                self.parameters(),
+                lr=self.learning_rate,
+                weight_decay=self.weight_decay
+            )
+            
+            # Cosine annealing for AdamW
+            scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+                optimizer,
+                T_max=50,  # Should be passed from config
+                eta_min=1e-6
+            )
         
         return {
             'optimizer': optimizer,

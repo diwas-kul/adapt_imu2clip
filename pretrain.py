@@ -112,6 +112,14 @@ def build_visual_encoder(config: dict):
             freeze_backbone=model_params.get('freeze_backbone', False),
             prediction_horizons=[0]  # Single horizon for pretraining
         )
+    elif encoder_name == 'CLIPVisualEncoder':
+        from src.models.clip_encoder import CLIPVisualEncoder
+        encoder = CLIPVisualEncoder(
+            clip_model_name=model_params.get('clip_model_name', 'ViT-B/32'),
+            feature_dim=model_params.get('feature_dim', 512),
+            freeze=model_params.get('freeze', True),
+            prediction_horizons=[0]
+        )
     else:
         raise ValueError(f"Unknown visual encoder: {encoder_name}")
     
@@ -142,7 +150,7 @@ def main(args):
     
     # Determine modalities based on visual encoder type
     visual_encoder_name = config['models']['visual_encoder']['name']
-    if 'Image' in visual_encoder_name:
+    if 'Image' in visual_encoder_name or 'CLIP' in visual_encoder_name:
         modalities = ['raw_imu', 'image']
     else:
         modalities = ['raw_imu', 'video']
@@ -183,6 +191,10 @@ def main(args):
         freeze_visual=config['training'].get('freeze_visual', False)
     )
     
+    # Set optimizer type if specified
+    if config['training'].get('use_adagrad', False):
+        model.use_adagrad = True
+    
     # Set up callbacks
     callbacks = []
     
@@ -197,6 +209,35 @@ def main(args):
         verbose=True
     )
     callbacks.append(checkpoint_callback)
+    
+    # Custom callback to save encoders separately when checkpoint is saved
+    class SaveEncodersCallback(pl.Callback):
+        def __init__(self, checkpoint_dir):
+            self.checkpoint_dir = checkpoint_dir
+            self.best_val_loss = float('inf')
+            
+        def on_save_checkpoint(self, trainer, pl_module, checkpoint):
+            # This is called whenever a checkpoint is saved
+            epoch = trainer.current_epoch
+            val_loss = trainer.callback_metrics.get('val_loss', float('inf'))
+            
+            if val_loss < self.best_val_loss:
+                self.best_val_loss = val_loss
+                # Save best encoders
+                imu_path = self.checkpoint_dir / f'imu_encoder_best.pt'
+                visual_path = self.checkpoint_dir / f'visual_encoder_best.pt'
+                torch.save(pl_module.imu_encoder.state_dict(), imu_path)
+                torch.save(pl_module.visual_encoder.state_dict(), visual_path)
+                print(f"Saved best encoders (val_loss={val_loss:.4f})")
+            
+            # Always save current epoch encoders
+            imu_path = self.checkpoint_dir / f'imu_encoder_epoch{epoch:02d}.pt'
+            visual_path = self.checkpoint_dir / f'visual_encoder_epoch{epoch:02d}.pt'
+            torch.save(pl_module.imu_encoder.state_dict(), imu_path)
+            torch.save(pl_module.visual_encoder.state_dict(), visual_path)
+            print(f"Saved epoch {epoch} encoders separately")
+    
+    callbacks.append(SaveEncodersCallback(checkpoint_dir))
     
     # Learning rate monitor
     lr_monitor = LearningRateMonitor(logging_interval='epoch')

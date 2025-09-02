@@ -61,10 +61,10 @@ models:
 
 # Training configuration
 training:
-  batch_size: 32
-  num_workers: 4
+  batch_size: 64
+  num_workers: 16
   max_epochs: 50
-  sample_multiplier: 5
+  sample_multiplier: 10
   video_model_frame_size: 4  # Frames to sample for X3D
   
   # Contrastive learning settings
@@ -73,9 +73,10 @@ training:
   symmetric_loss: true
   freeze_visual: false  # Don't freeze visual encoder
   
-  # Optimizer settings (following IMU2CLIP paper)
-  learning_rate: 0.0001
-  weight_decay: 0.01
+  # Optimizer settings
+  learning_rate: 0.00005
+  weight_decay: 0.00025
+  use_adagrad: false
   
   # Checkpointing
   save_dir: "./checkpoints"

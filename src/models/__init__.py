@@ -13,9 +13,12 @@ from models.resnet_models import ResNet18_Image
 from models.pytorchvideo_models import X3D_Video
 from models.base_models import BaseEncoder
 
+from .clip_encoder import CLIPVisualEncoder
+
 __all__ = [
     'DeepConvLSTM',
     'ResNet18_Image', 
     'X3D_Video',
-    'BaseEncoder'
+    'BaseEncoder',
+    'CLIPVisualEncoder'
 ]

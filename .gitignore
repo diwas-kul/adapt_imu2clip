@@ -1,0 +1,22 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.pyc
+*.py[cod]
+*$py.class
+
+pretrained/*
+
+outputs/*
+data/*
+
+deprecated/*
+
+checkpoints/*
+logs/*
+
+*.mp4
+*_inference_results.json
+
+*.tmp
+*.swp
+.DS_Store

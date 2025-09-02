@@ -26,8 +26,8 @@ dataset:
       use_end_frame: true
   
   # Data splits
-  train_subjects: ["subject_0", "subject_1", "subject_3", "subject_4", "subject_5"]
-  val_subjects: ["subject_7"]
+  train_subjects: ["subject_7", "subject_1", "subject_3", "subject_4", "subject_5"]
+  val_subjects: ["subject_0"]
 
 # Model configurations
 models:
@@ -53,8 +53,8 @@ models:
 
 # Training configuration
 training:
-  batch_size: 32
-  num_workers: 8
+  batch_size: 64
+  num_workers: 16
   max_epochs: 50
   sample_multiplier: 10
   
@@ -64,9 +64,10 @@ training:
   symmetric_loss: true
   freeze_visual: false  # Don't freeze visual encoder
   
-  # Optimizer settings (following IMU2CLIP paper)
-  learning_rate: 0.01
-  weight_decay: 0.1
+  # Optimizer settings
+  learning_rate: 0.00005
+  weight_decay: 0.00025
+  use_adagrad: false
   
   # Checkpointing
   save_dir: "./checkpoints"
@@ -78,10 +79,28 @@ training:
 transforms:
   train:
     raw_imu:
+      - name: "Scale"
+        params:
+          factor_range: [0.8, 1.2]
+          probability: 0.5
+      - name: "MagnitudeWarpingIMU"
+        params:
+          sigma: 0.2
+          knot: 4
+          p: 0.3
+      - name: "TimeWarpingIMU"
+        params:
+          sigma: 0.2
+          knot: 4
+          p: 0.3
+      - name: "ChannelDropoutIMU"
+        params:
+          p: 0.2
+          channel_drop_prob: 0.1
       - name: "AddGaussianNoise"
         params:
           mean: 0.0
-          std: 0.01
+          std: 0.02  # Increased
           probability: 0.5
     
     image:
@@ -91,14 +110,35 @@ transforms:
       - name: "RandomResizedCropImage"
         params:
           size: 224
-          scale: [0.8, 1.0]
+          scale: [0.6, 1.0]  # More aggressive cropping
       - name: "RandomHorizontalFlipImage"
         params:
           p: 0.5
+      - name: "ColorJitterImage"
+        params:
+          brightness: 0.4
+          contrast: 0.4
+          saturation: 0.4
+          hue: 0.1
+          p: 0.8
+      - name: "RandomGrayscaleImage"
+        params:
+          p: 0.2
+      - name: "GaussianBlurImage"
+        params:
+          kernel_size: [5, 9]
+          sigma: [0.1, 2.0]
+          p: 0.3
       - name: "NormalizeImage"
         params:
           mean: [0.485, 0.456, 0.406]
           std: [0.229, 0.224, 0.225]
+      - name: "RandomErasingImage"
+        params:
+          p: 0.3
+          scale: [0.02, 0.33]
+          ratio: [0.3, 3.3]
+          value: 'random'
   
   val:
     raw_imu: []
